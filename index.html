@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CULVERT — Urban flash-flood simulator</title>
+<meta name="description" content="Culvert models urban flash flooding from rainfall, impervious cover and drainage capacity, using the rational method, and shows the street grid filling in real time.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2310333d'/%3E%3Cpath d='M4 22h24' stroke='%23b8e04a' stroke-width='2'/%3E%3Cpath d='M8 22c0-6 3-9 8-9s8 3 8 9' fill='none' stroke='%23d9e6e4' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@300;400;500&family=Cairo:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --deep:#0e2f39; --ink:#14211f;
+  --concrete:#e9e7de; --paper:#f7f6f0; --line:rgba(20,33,31,.14);
+  --lime:#b8e04a; --amber:#f2a13b; --rust:#c4553a; --muted:#4f5b58;
+  --display:"Space Grotesk","DM Sans",system-ui,sans-serif;
+  --body:"DM Sans",system-ui,-apple-system,sans-serif;
+  --r:12px; --maxw:1200px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;max-width:100%;overflow-x:hidden}
+body{background:var(--concrete);color:var(--ink);font-family:var(--body);line-height:1.6;-webkit-font-smoothing:antialiased}
+body.locked{overflow:hidden}
+html[dir="rtl"] body{font-family:"Cairo",var(--body)}
+h1,h2{margin:0;font-family:var(--display);font-weight:600;line-height:1.02;letter-spacing:-.03em}
+p{margin:0}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;cursor:pointer}
+.intro{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:linear-gradient(180deg,#0b2730,#123c48);color:var(--concrete);overflow:hidden;transition:opacity .6s ease,visibility .6s ease}
+.intro.gone{opacity:0;visibility:hidden;pointer-events:none}
+.intro-inner{position:relative;text-align:center;padding:26px;max-width:100%}
+.intro-rain{position:absolute;inset:-20% -10%;pointer-events:none}
+.intro-rain i{position:absolute;top:-10%;width:1px;height:120px;background:linear-gradient(180deg,rgba(184,224,74,0),rgba(184,224,74,.55));animation:fall 1.4s linear infinite}
+.intro-rain i:nth-child(1){left:12%;animation-delay:.1s}
+.intro-rain i:nth-child(2){left:30%;animation-delay:.5s;height:90px}
+.intro-rain i:nth-child(3){left:48%;animation-delay:.25s;height:150px}
+.intro-rain i:nth-child(4){left:66%;animation-delay:.75s}
+.intro-rain i:nth-child(5){left:82%;animation-delay:.35s;height:110px}
+.intro-rain i:nth-child(6){left:93%;animation-delay:.6s}
+@keyframes fall{from{transform:translateY(-10vh)}to{transform:translateY(110vh)}}
+.intro-word{font-family:var(--display);font-size:clamp(2.1rem,9vw,4rem);letter-spacing:.28em;font-weight:600}
+.intro-sub{margin-top:10px;font-size:.74rem;letter-spacing:.28em;text-transform:uppercase;color:rgba(233,231,222,.65)}
+.intro-bar{width:min(220px,58vw);height:3px;background:rgba(233,231,222,.18);margin:26px auto 0;overflow:hidden;border-radius:3px}
+.intro-bar span{display:block;height:100%;width:0;background:var(--lime);animation:fill 2.2s ease forwards}
+@keyframes fill{to{width:100%}}
+.intro-skip{margin-top:22px;background:none;border:1px solid rgba(233,231,222,.3);color:rgba(233,231,222,.85);padding:9px 18px;border-radius:999px;font-size:.74rem;letter-spacing:.16em;text-transform:uppercase}
+.intro-skip:hover{border-color:var(--lime);color:var(--lime)}
+.topbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:16px;padding:13px clamp(14px,4vw,36px);background:rgba(233,231,222,.9);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;font-family:var(--display);font-weight:600;font-size:1.1rem;color:var(--deep)}
+.brand svg{color:var(--deep)}
+.brand.small{font-size:.95rem}
+.nav{display:flex;gap:22px;margin-inline-start:auto;font-size:.84rem;color:var(--muted);font-family:var(--display)}
+.nav a:hover{color:var(--deep)}
+.lang{margin-inline-start:4px;min-width:44px;padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:transparent;font-size:.76rem;letter-spacing:.1em}
+.lang:hover{border-color:var(--deep);color:var(--deep)}
+.hero{position:relative;overflow:hidden;background:var(--deep);color:var(--concrete);min-height:clamp(520px,84vh,860px);display:flex;align-items:center}
+#heroArt{position:absolute;inset:0;width:100%;height:100%}
+.hero-inner{position:relative;z-index:1;max-width:var(--maxw);margin:0 auto;width:100%;padding:clamp(44px,8vw,90px) clamp(14px,4vw,36px)}
+.eyebrow{font-family:var(--display);font-size:.72rem;letter-spacing:.26em;text-transform:uppercase;color:var(--lime);margin-bottom:16px}
+.hero h1{font-size:clamp(2.3rem,6.4vw,4.9rem)}
+.hero h1 em{font-style:normal;color:var(--lime)}
+.lede{max-width:58ch;margin-top:20px;color:rgba(233,231,222,.82);font-size:clamp(.98rem,1.5vw,1.1rem)}
+.hero-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 22px;border-radius:8px;border:1px solid transparent;font-family:var(--display);font-weight:500;font-size:.9rem;transition:transform .16s ease,background .16s ease,border-color .16s ease,color .16s ease}
+.btn:hover{transform:translateY(-1px)}
+.btn.primary{background:var(--lime);color:#16240a}
+.btn.primary:hover{background:#a8d139}
+.btn.ghost{border-color:rgba(233,231,222,.32);color:inherit;background:transparent}
+.section .btn.ghost{border-color:var(--line);color:var(--deep)}
+.section .btn.ghost:hover{border-color:var(--deep)}
+.hero-stats{display:flex;flex-wrap:wrap;gap:clamp(18px,4vw,44px);margin:40px 0 0;padding:0;list-style:none}
+.hero-stats b{display:block;font-family:var(--display);font-size:1.8rem;color:var(--lime);line-height:1}
+.hero-stats span{font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(233,231,222,.62)}
+.section{max-width:var(--maxw);margin:0 auto;padding:clamp(50px,7vw,94px) clamp(14px,4vw,36px)}
+.section-head{max-width:70ch;margin-bottom:clamp(24px,4vw,38px)}
+.kicker{font-family:var(--display);font-size:.72rem;letter-spacing:.24em;text-transform:uppercase;color:var(--rust);margin-bottom:10px}
+.section h2{font-size:clamp(1.8rem,4.2vw,3rem);color:var(--deep)}
+.sub{margin-top:14px;color:var(--muted)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.card-title{font-family:var(--display);font-size:.7rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+.sim-grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:1020px){.sim-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,.95fr)}}
+.slider{display:block;margin-bottom:18px}
+.slabel{display:flex;justify-content:space-between;gap:10px;font-size:.82rem;color:var(--muted);margin-bottom:8px}
+.slabel output{font-family:var(--display);color:var(--deep);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:5px;background:linear-gradient(90deg,var(--deep),var(--lime));outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--paper);border:2px solid var(--deep);box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--paper);border:2px solid var(--deep);cursor:pointer}
+.controls-foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.scene{display:flex;flex-direction:column}
+.scene-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.severity{font-family:var(--display);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;padding:4px 9px;border-radius:5px;background:rgba(184,224,74,.25);color:#2f4a06}
+.severity.watch{background:rgba(242,161,59,.25);color:#7a4a05}
+.severity.warn{background:rgba(196,85,58,.2);color:#8a2f1a}
+.severity.severe{background:var(--rust);color:#fff5f0}
+#scene{width:100%;height:auto;aspect-ratio:16/10;min-height:200px;border-radius:8px;margin-top:6px;background:#0e2f39}
+.scene-note{margin-top:10px;font-size:.78rem;color:var(--muted);min-height:2.4em}
+.readouts{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-radius:8px;overflow:hidden}
+.readout{background:var(--paper);padding:12px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.rl{font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.rv{font-family:var(--display);font-size:1.12rem;color:var(--deep);font-variant-numeric:tabular-nums}
+.verdict{margin-top:14px;font-size:.82rem;color:var(--muted);border-inline-start:2px solid var(--lime);padding-inline-start:10px;min-height:2.6em}
+.cases{background:linear-gradient(180deg,transparent,rgba(18,60,72,.06),transparent)}
+.case-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.case{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:20px;text-align:start;transition:transform .16s ease,border-color .16s ease;display:flex;flex-direction:column;gap:8px}
+.case:hover{transform:translateY(-2px);border-color:var(--deep)}
+.case h3{margin:0;font-family:var(--display);font-size:1.05rem;color:var(--deep)}
+.case p{font-size:.84rem;color:var(--muted)}
+.case dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:6px 0 0;font-size:.76rem}
+.case dt{color:var(--muted)}
+.case dd{margin:0;font-family:var(--display);color:var(--deep);text-align:end}
+.case .go{margin-top:auto;font-family:var(--display);font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--rust)}
+.method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,196px),1fr));gap:14px}
+.formula{font-family:var(--display);font-size:1rem;color:var(--deep);margin-bottom:8px;overflow-wrap:anywhere}
+.method-grid p:last-child{font-size:.85rem;color:var(--muted)}
+.caveat{margin-top:20px;font-size:.78rem;color:var(--muted);border-inline-start:2px solid var(--rust);padding-inline-start:12px;max-width:80ch}
+.impact-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.stat{display:flex;flex-direction:column;gap:6px}
+.stat-num{font-family:var(--display);font-size:clamp(2rem,4.4vw,2.9rem);line-height:1;color:var(--deep);font-variant-numeric:tabular-nums}
+.stat-lab{font-size:.82rem;color:var(--muted)}
+.foot{border-top:1px solid var(--line);background:var(--deep);color:var(--concrete)}
+.foot-in{max-width:var(--maxw);margin:0 auto;padding:30px clamp(14px,4vw,36px);display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between}
+.foot .brand{color:var(--concrete)}
+.foot .brand svg{color:var(--lime)}
+.foot-note{font-size:.78rem;color:rgba(233,231,222,.7);margin-top:8px;max-width:46ch}
+.foot-links{display:flex;gap:16px;font-size:.82rem;color:rgba(233,231,222,.75);font-family:var(--display)}
+.foot-links a:hover{color:var(--lime)}
+@media(max-width:600px){.nav{display:none}.topbar{justify-content:space-between}.readouts{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body class="locked">
+
+<div id="intro" class="intro">
+  <div class="intro-inner">
+    <div class="intro-rain" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="intro-word">CULVERT</div>
+    <p class="intro-sub">urban flash-flood simulator</p>
+    <div class="intro-bar"><span></span></div>
+    <button id="skipIntro" class="intro-skip">Skip intro</button>
+  </div>
+</div>
+
+<header class="topbar">
+  <a class="brand" href="#hero">
+    <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><path d="M4 23h24" stroke="currentColor" stroke-width="2.2"/><path d="M8 23c0-6.5 3.2-10 8-10s8 3.5 8 10" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
+    <span>Culvert</span>
+  </a>
+  <nav class="nav">
+    <a href="#sim">Simulator</a>
+    <a href="#cases">Cases</a>
+    <a href="#method">Method</a>
+  </nav>
+  </header>
+
+<main>
+  <section id="hero" class="hero">
+    <canvas id="heroArt" aria-hidden="true"></canvas>
+    <div class="hero-inner">
+      <p class="eyebrow">Urban resilience · stormwater</p>
+      <h1><span>When the rain outruns</span><br><em>the drain.</em></h1>
+      <p class="lede">Culvert turns four numbers a city engineer already has into a street-level flood forecast: how deep the water gets, how fast it arrives, and which fix buys the most minutes.</p>
+      <div class="hero-cta">
+        <a class="btn primary" href="#sim">Run the storm</a>
+        <a class="btn ghost" href="#method">See the hydrology</a>
+      </div>
+      <ul class="hero-stats">
+        <li><b>4</b><span>inputs</span></li>
+        <li><b>6</b><span>outputs</span></li>
+        <li><b>60</b><span>minute design storm</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="sim" class="section">
+    <div class="section-head">
+      <p class="kicker">01 — Simulator</p>
+      <h2>Set the block. Watch it fill.</h2>
+      <p class="sub">Peak runoff follows the rational method, Q = C·i·A. Whatever the drains cannot take ponds on the surface. Press run to play the storm out.</p>
+    </div>
+
+    <div class="sim-grid">
+      <div class="card controls">
+        <div class="card-title">Block inputs</div>
+
+        <label class="slider">
+          <span class="slabel"><span>Rainfall intensity</span> <output id="rainOut">50 mm/h</output></span>
+          <input id="rain" type="range" min="10" max="140" step="5" value="50" aria-label="Rainfall intensity">
+        </label>
+        <label class="slider">
+          <span class="slabel"><span>Impervious cover</span> <output id="impOut">75%</output></span>
+          <input id="imp" type="range" min="10" max="95" step="1" value="75" aria-label="Impervious cover">
+        </label>
+        <label class="slider">
+          <span class="slabel"><span>Drain capacity</span> <output id="drainOut">18 mm/h</output></span>
+          <input id="drain" type="range" min="0" max="80" step="1" value="18" aria-label="Drainage capacity">
+        </label>
+        <label class="slider">
+          <span class="slabel"><span>Block area</span> <output id="areaOut">2.0 ha</output></span>
+          <input id="area" type="range" min="0.5" max="6" step="0.1" value="2" aria-label="Block area">
+        </label>
+
+        <div class="controls-foot">
+          <button id="runBtn" class="btn primary">Run the storm</button>
+          <button id="resetBtn" class="btn ghost">Reset</button>
+        </div>
+      </div>
+
+      <div class="card scene">
+        <div class="scene-head">
+          <div class="card-title">Street section</div>
+          <span id="severity" class="severity">safe</span>
+        </div>
+        <canvas id="scene" aria-label="Street section filling with water"></canvas>
+        <p class="scene-note" id="sceneNote"></p>
+      </div>
+
+      <div class="card outputs">
+        <div class="card-title">Model outputs</div>
+        <div class="readouts">
+          <div class="readout"><span class="rl">Runoff coefficient</span><span class="rv" id="vC">—</span></div>
+          <div class="readout"><span class="rl">Peak runoff</span><span class="rv" id="vQin">—</span></div>
+          <div class="readout"><span class="rl">Drain capacity</span><span class="rv" id="vQout">—</span></div>
+          <div class="readout"><span class="rl">Peak ponding depth</span><span class="rv" id="vDepth">—</span></div>
+          <div class="readout"><span class="rl">Time to 20 cm</span><span class="rv" id="vTime">—</span></div>
+          <div class="readout"><span class="rl">Ponded volume</span><span class="rv" id="vVol">—</span></div>
+        </div>
+        <p class="verdict" id="verdict"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="cases" class="section cases">
+    <div class="section-head">
+      <p class="kicker">02 — Cases</p>
+      <h2>Three blocks, three answers.</h2>
+      <p class="sub">Load a case to put its numbers into the model. Each one is a real pattern of urban drainage failure.</p>
+    </div>
+    <div id="caseGrid" class="case-grid"></div>
+  </section>
+
+  <section id="method" class="section method">
+    <div class="section-head">
+      <p class="kicker">03 — Method</p>
+      <h2>The hydrology, in five lines.</h2>
+      <p class="sub">A design-storm screening model, not a two-dimensional flood solver. It is the calculation an engineer does before deciding whether a block needs a study.</p>
+    </div>
+    <div class="method-grid">
+      <article class="card">
+        <div class="card-title">Composite runoff coefficient</div>
+        <p class="formula">C = f<sub>imp</sub>·0.90 + (1 − f<sub>imp</sub>)·0.25</p>
+        <p>Paved surfaces shed 90% of rain, gardens and bare ground about 25%. The area-weighted value is the standard rational-method coefficient.</p>
+      </article>
+      <article class="card">
+        <div class="card-title">Peak runoff</div>
+        <p class="formula">Q = C · i · A / 360</p>
+        <p>With intensity i in mm/h and area A in hectares, Q comes out in cubic metres per second. This is the rational method, unchanged since 1889.</p>
+      </article>
+      <article class="card">
+        <div class="card-title">What the drains take</div>
+        <p class="formula">Q<sub>d</sub> = d · A / 360</p>
+        <p>Drain capacity d is expressed as the depth of rainfall it can remove per hour, so it can be compared with the storm directly.</p>
+      </article>
+      <article class="card">
+        <div class="card-title">Ponding depth</div>
+        <p class="formula">h = (Q − Q<sub>d</sub>) · t / (10 000 · A · 0.25)</p>
+        <p>Surplus flow accumulates over the storm duration t, spread across the block. The result is depth in metres, shown in centimetres.</p>
+      </article>
+      <article class="card">
+        <div class="card-title">Time to impassable</div>
+        <p class="formula">t = 0.20 · 10 000 · A · 0.25 / (Q − Q<sub>d</sub>)</p>
+        <p>Twenty centimetres is the depth at which most passenger cars stop and emergency access fails. The model reports that clock, not just the peak.</p>
+      </article>
+    </div>
+    <p class="caveat">Screening-level estimates for a single design storm on a flat block. Real flooding depends on topography, pipe condition, antecedent saturation and downstream backwater, which a rational-method model does not represent.</p>
+  </section>
+
+  <section id="impact" class="section impact">
+    <div class="section-head">
+      <p class="kicker">04 — Why it matters</p>
+      <h2>Minutes are the whole game.</h2>
+      <p class="sub">Flash floods kill in the first hour. A block that reaches 20 cm in twelve minutes cannot be evacuated; the same block at ninety minutes can. The difference is usually a drain and a strip of permeable ground.</p>
+    </div>
+    <div class="impact-grid">
+      <div class="card stat"><span class="stat-num" id="statMinutes">—</span><span class="stat-lab">minutes before the street is impassable in your current setting</span></div>
+      <div class="card stat"><span class="stat-num" id="statVolume">—</span><span class="stat-lab">cubic metres of water with nowhere to go</span></div>
+      <div class="card stat"><span class="stat-num" id="statFix">—</span><span class="stat-lab">extra minutes bought by halving impervious cover</span></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <div>
+      <div class="brand small">
+        <svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true"><path d="M4 23h24" stroke="currentColor" stroke-width="2.2"/><path d="M8 23c0-6.5 3.2-10 8-10s8 3.5 8 10" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
+        <span>Culvert</span>
+      </div>
+      <p class="foot-note">An urban flash-flood simulator built for the UrbanForge hackathon 2026.</p>
+    </div>
+    <div class="foot-links">
+      <a href="#sim">Simulator</a>
+      <a href="#cases">Cases</a>
+      <a href="#method">Method</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+window.STUB = function () { return { textContent: '', addEventListener: function () {}, setAttribute: function () {}, classList: { toggle: function () {} } }; };
+(function () {
+  'use strict';
+
+  var DICT = {
+    en: {
+      'doc.title': 'CULVERT — Urban flash-flood simulator',
+      'intro.sub': 'urban flash-flood simulator', 'intro.skip': 'Skip intro',
+      'nav.sim': 'Simulator', 'nav.cases': 'Cases', 'nav.method': 'Method',
+      'hero.eyebrow': 'Urban resilience · stormwater',
+      'hero.title1': 'When the rain outruns', 'hero.title2': 'the drain.',
+      'hero.lede': 'Culvert turns four numbers a city engineer already has into a street-level flood forecast: how deep the water gets, how fast it arrives, and which fix buys the most minutes.',
+      'hero.cta1': 'Run the storm', 'hero.cta2': 'See the hydrology',
+      'hero.s1n': '4', 'hero.s1l': 'inputs', 'hero.s2n': '6', 'hero.s2l': 'outputs', 'hero.s3n': '60', 'hero.s3l': 'minute design storm',
+      'sim.kicker': '01 — Simulator', 'sim.title': 'Set the block. Watch it fill.',
+      'sim.sub': 'Peak runoff follows the rational method, Q = C·i·A. Whatever the drains cannot take ponds on the surface. Press run to play the storm out.',
+      'sim.inputs': 'Block inputs', 'sim.rain': 'Rainfall intensity', 'sim.imp': 'Impervious cover', 'sim.drain': 'Drain capacity', 'sim.area': 'Block area',
+      'sim.run': 'Run the storm', 'sim.reset': 'Reset', 'sim.street': 'Street section', 'sim.outputs': 'Model outputs',
+      'out.c': 'Runoff coefficient', 'out.qin': 'Peak runoff', 'out.qout': 'Drain capacity', 'out.depth': 'Peak ponding depth', 'out.time': 'Time to 20 cm', 'out.vol': 'Ponded volume',
+      'sev.safe': 'safe', 'sev.watch': 'watch', 'sev.warn': 'hazardous', 'sev.severe': 'severe',
+      'note.safe': 'The drains keep up. Water never reaches the kerb.',
+      'note.watch': 'Surface water at the kerb. Underpasses and low corners start to pool.',
+      'note.warn': 'Water over the road. Cars slow, basements take water, buses reroute.',
+      'note.severe': 'Road impassable. Emergency access fails; this is a life-safety flood.',
+      'verdict.safe': 'No intervention needed at this storm depth.',
+      'verdict.mid': 'A modest upgrade, more inlet capacity or less paving, closes the gap.',
+      'verdict.bad': 'This block floods before the storm ends. Storage or permeable surface is required.',
+      'cases.kicker': '02 — Cases', 'cases.title': 'Three blocks, three answers.',
+      'cases.sub': 'Load a case to put its numbers into the model. Each one is a real pattern of urban drainage failure.',
+      'case.1t': 'Old downtown', 'case.1d': 'Ninety-year-old combined sewers, almost no open ground. The classic flash-flood block.',
+      'case.2t': 'New suburb', 'case.2d': 'Modern separation, generous verges and front gardens. The drains were sized for this storm.',
+      'case.3t': 'Market street', 'case.3d': 'Hard standing, blocked gullies, a slight dip at the junction. Water arrives in minutes.',
+      'case.load': 'Load this case',
+      'case.rain': 'rain', 'case.imp': 'paved', 'case.drain': 'drain', 'case.depth': 'depth', 'case.time': 'to 20 cm',
+      'method.kicker': '03 — Method', 'method.title': 'The hydrology, in five lines.',
+      'method.sub': 'A design-storm screening model, not a two-dimensional flood solver. It is the calculation an engineer does before deciding whether a block needs a study.',
+      'm.c1t': 'Composite runoff coefficient', 'm.c1': 'Paved surfaces shed 90% of rain, gardens and bare ground about 25%. The area-weighted value is the standard rational-method coefficient.',
+      'm.c2t': 'Peak runoff', 'm.c2': 'With intensity i in mm/h and area A in hectares, Q comes out in cubic metres per second. This is the rational method, unchanged since 1889.',
+      'm.c3t': 'What the drains take', 'm.c3': 'Drain capacity d is expressed as the depth of rainfall it can remove per hour, so it can be compared with the storm directly.',
+      'm.c4t': 'Ponding depth', 'm.c4': 'Surplus flow accumulates over the storm and ponds in the street channel, taken as a quarter of the block area. The result is depth in metres, shown in centimetres.',
+      'm.c5t': 'Time to impassable', 'm.c5': 'Twenty centimetres is the depth at which most passenger cars stop and emergency access fails. The model reports that clock, not just the peak.',
+      'method.caveat': 'Screening-level estimates for a single design storm on a flat block. Real flooding depends on topography, pipe condition, antecedent saturation and downstream backwater, which a rational-method model does not represent.',
+      'impact.kicker': '04 — Why it matters', 'impact.title': 'Minutes are the whole game.',
+      'impact.sub': 'Flash floods kill in the first hour. A block that reaches 20 cm in twelve minutes cannot be evacuated; the same block at ninety minutes can. The difference is usually a drain and a strip of permeable ground.',
+      'impact.s1': 'minutes before the street is impassable in your current setting',
+      'impact.s2': 'cubic metres of water with nowhere to go',
+      'impact.s3': 'extra minutes bought by halving impervious cover',
+      'foot.note': 'An urban flash-flood simulator built for the UrbanForge hackathon 2026.',
+      'unit.mmh': 'mm/h', 'unit.pct': '%', 'unit.ha': 'ha', 'unit.cm': 'cm', 'unit.min': 'min', 'unit.m3': 'm3', 'unit.m3s': 'm3/s', 'unit.none': 'never'
+    },
+    
+  };
+
+  var CASES = [
+    { id: 1, rain: 110, imp: 92, drain: 5, area: 1.2 },
+    { id: 2, rain: 70, imp: 55, drain: 45, area: 2.5 },
+    { id: 3, rain: 130, imp: 96, drain: 0, area: 0.8 }
+  ];
+
+  var STREET_FRACTION = 0.25;
+
+  var state = { lang: 'en', rain: 90, imp: 85, drain: 15, area: 2, runT: 0, running: false };
+
+  function t(k) {
+    var d = DICT[state.lang] || DICT.en;
+    return (k in d) ? d[k] : (DICT.en[k] || k);
+  }
+
+  function model(rain, impPct, drain, area) {
+    var imp = impPct / 100;
+    var C = imp * 0.90 + (1 - imp) * 0.25;
+    var Qin = C * rain * area / 360;
+    var Qout = drain * area / 360;
+    var net = Math.max(0, Qin - Qout);
+    var vol = net * 3600;
+    var pondArea = Math.max(1, area * 10000 * STREET_FRACTION);
+    var depth = vol / pondArea;
+    var t20 = net > 0.0001 ? (0.20 * pondArea) / net : Infinity;
+    return { C: C, Qin: Qin, Qout: Qout, net: net, vol: vol, depth: depth, t20: t20, pondArea: pondArea };
+  }
+
+  window.CV = { DICT: DICT, CASES: CASES, state: state, t: t, model: model, STREET_FRACTION: STREET_FRACTION };
+})();
+
+(function () {
+  'use strict';
+  var CV = window.CV, CASES = CV.CASES, state = CV.state, t = CV.t, model = CV.model;
+  function $(id) { return document.getElementById(id); }
+  var sceneState = { level: 0, target: 0, running: false, t0: 0 };
+
+  function sevOf(depthCm) {
+    if (depthCm < 5) return { cls: '', key: 'sev.safe', note: 'note.safe', verdict: 'verdict.safe' };
+    if (depthCm < 15) return { cls: 'watch', key: 'sev.watch', note: 'note.watch', verdict: 'verdict.mid' };
+    if (depthCm < 25) return { cls: 'warn', key: 'sev.warn', note: 'note.warn', verdict: 'verdict.bad' };
+    return { cls: 'severe', key: 'sev.severe', note: 'note.severe', verdict: 'verdict.bad' };
+  }
+
+  function fmt(n, d) { return (Math.round(n * Math.pow(10, d)) / Math.pow(10, d)).toString(); }
+
+  function applyLang() {
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
+    document.title = t('doc.title');
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = t(nodes[i].getAttribute('data-i18n'));
+    window.STUB('langBtn').textContent = (state.lang === 'ar') ? 'EN' : 'AR';
+    buildCases();
+    render();
+  }
+
+  function render() {
+    var m = model(state.rain, state.imp, state.drain, state.area);
+    var depthCm = m.depth * 100;
+
+    $('rainOut').textContent = state.rain + ' ' + t('unit.mmh');
+    $('impOut').textContent = state.imp + t('unit.pct');
+    $('drainOut').textContent = state.drain + ' ' + t('unit.mmh');
+    $('areaOut').textContent = fmt(state.area, 1) + ' ' + t('unit.ha');
+
+    $('vC').textContent = fmt(m.C, 2);
+    $('vQin').textContent = fmt(m.Qin, 2) + ' ' + t('unit.m3s');
+    $('vQout').textContent = fmt(m.Qout, 2) + ' ' + t('unit.m3s');
+    $('vDepth').textContent = fmt(depthCm, 1) + ' ' + t('unit.cm');
+    $('vTime').textContent = isFinite(m.t20) ? fmt(m.t20 / 60, 0) + ' ' + t('unit.min') : t('unit.none');
+    $('vVol').textContent = fmt(m.vol, 0) + ' ' + t('unit.m3');
+
+    var sev = sevOf(depthCm);
+    var tag = $('severity');
+    tag.className = 'severity ' + sev.cls;
+    tag.textContent = t(sev.key);
+    $('sceneNote').textContent = t(sev.note);
+    $('verdict').textContent = t(sev.verdict);
+
+    $('statMinutes').textContent = isFinite(m.t20) ? fmt(m.t20 / 60, 0) : '>60';
+    $('statVolume').textContent = fmt(m.vol, 0);
+    var half = model(state.rain, Math.max(10, state.imp / 2), state.drain, state.area);
+    var extra = (isFinite(half.t20) ? half.t20 : 1e9) - (isFinite(m.t20) ? m.t20 : 1e9);
+    $('statFix').textContent = isFinite(extra) && extra < 1e8 ? '+' + fmt(extra / 60, 0) : '>60';
+
+    if (!sceneState.running) sceneState.target = Math.min(1, depthCm / 40);
+  }
+
+  function buildCases() {
+    var host = $('caseGrid');
+    if (!host) return;
+    var html = '';
+    for (var i = 0; i < CASES.length; i++) {
+      var c = CASES[i];
+      var m = model(c.rain, c.imp, c.drain, c.area);
+      html += '<button class="case" data-case="' + c.id + '">' +
+        '<h3>' + t('case.' + c.id + 't') + '</h3>' +
+        '<p>' + t('case.' + c.id + 'd') + '</p>' +
+        '<dl>' +
+        '<dt>' + t('case.rain') + '</dt><dd>' + c.rain + ' ' + t('unit.mmh') + '</dd>' +
+        '<dt>' + t('case.imp') + '</dt><dd>' + c.imp + t('unit.pct') + '</dd>' +
+        '<dt>' + t('case.drain') + '</dt><dd>' + c.drain + ' ' + t('unit.mmh') + '</dd>' +
+        '<dt>' + t('case.depth') + '</dt><dd>' + fmt(m.depth * 100, 0) + ' ' + t('unit.cm') + '</dd>' +
+        '<dt>' + t('case.time') + '</dt><dd>' + (isFinite(m.t20) ? fmt(m.t20 / 60, 0) + ' ' + t('unit.min') : t('unit.none')) + '</dd>' +
+        '</dl>' +
+        '<span class="go">' + t('case.load') + '</span></button>';
+    }
+    host.innerHTML = html;
+    var btns = host.querySelectorAll('.case');
+    for (var j = 0; j < btns.length; j++) {
+      btns[j].addEventListener('click', function () { loadCase(+this.getAttribute('data-case')); });
+    }
+  }
+
+  function loadCase(id) {
+    var c = null;
+    for (var i = 0; i < CASES.length; i++) if (CASES[i].id === id) c = CASES[i];
+    if (!c) return;
+    state.rain = c.rain; state.imp = c.imp; state.drain = c.drain; state.area = c.area;
+    $('rain').value = c.rain; $('imp').value = c.imp; $('drain').value = c.drain; $('area').value = c.area;
+    render();
+    runStorm();
+  }
+
+  function runStorm() {
+    if (sceneState.running) return;
+    var m = model(state.rain, state.imp, state.drain, state.area);
+    var peak = Math.min(1, (m.depth * 100) / 40);
+    sceneState.running = true;
+    sceneState.t0 = performance.now();
+    sceneState.peak = peak;
+    sceneState.level = 0;
+    $('runBtn').disabled = true;
+    function step(now) {
+      var p = Math.min(1, (now - sceneState.t0) / 3200);
+      sceneState.level = peak * p;
+      if (p < 1) {
+        requestAnimationFrame(step);
+      } else {
+        sceneState.running = false;
+        sceneState.target = peak;
+        $('runBtn').disabled = false;
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function drawScene() {
+    var c = $('scene');
+    if (!c) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    }
+    var g = c.getContext('2d');
+    if (!g) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    var now = performance.now() / 1000;
+    var sky = g.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#123c48'); sky.addColorStop(1, '#0a2229');
+    g.fillStyle = sky; g.fillRect(0, 0, w, h);
+
+    var groundY = h * 0.62;
+    var roadH = h - groundY;
+
+    g.fillStyle = '#1b2f33';
+    g.fillRect(0, groundY, w, roadH);
+
+    var bw = w * 0.26;
+    g.fillStyle = '#16292e';
+    g.fillRect(0, h * 0.14, bw, groundY - h * 0.14);
+    g.fillRect(w - bw, h * 0.2, bw, groundY - h * 0.2);
+    g.fillStyle = 'rgba(184,224,74,.16)';
+    for (var wy = h * 0.2; wy < groundY - 14; wy += 22) {
+      for (var wx = 10; wx < bw - 12; wx += 20) g.fillRect(wx, wy, 8, 10);
+      for (var wx2 = w - bw + 10; wx2 < w - 12; wx2 += 20) g.fillRect(wx2, wy, 8, 10);
+    }
+
+    g.strokeStyle = 'rgba(233,231,222,.5)';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(bw, groundY); g.lineTo(w - bw, groundY); g.stroke();
+
+    g.strokeStyle = 'rgba(233,231,222,.28)';
+    g.setLineDash([10, 12]);
+    g.beginPath(); g.moveTo(bw + 10, groundY + roadH * 0.55); g.lineTo(w - bw - 10, groundY + roadH * 0.55); g.stroke();
+    g.setLineDash([]);
+
+    var level = sceneState.level;
+    var waterTop = h - level * roadH;
+    if (level > 0.005) {
+      var water = g.createLinearGradient(0, waterTop, 0, h);
+      water.addColorStop(0, 'rgba(120,190,205,.75)');
+      water.addColorStop(1, 'rgba(40,110,130,.9)');
+      g.fillStyle = water;
+      g.beginPath();
+      g.moveTo(0, waterTop);
+      for (var x = 0; x <= w; x += 8) {
+        var y = waterTop + Math.sin(x * 0.045 + now * 2.2) * 2.4;
+        g.lineTo(x, y);
+      }
+      g.lineTo(w, h); g.lineTo(0, h); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(220,245,250,.55)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      for (var x2 = 0; x2 <= w; x2 += 8) {
+        var y2 = waterTop + Math.sin(x2 * 0.045 + now * 2.2) * 2.4;
+        if (x2 === 0) g.moveTo(x2, y2); else g.lineTo(x2, y2);
+      }
+      g.stroke();
+    }
+
+    g.strokeStyle = 'rgba(184,224,74,.5)';
+    g.lineWidth = 1;
+    for (var r = 0; r < 46; r++) {
+      var rx = ((r * 97 + now * 260) % (w + 40)) - 20;
+      var ry = ((r * 61 + now * 620) % (h * 0.7));
+      g.beginPath(); g.moveTo(rx, ry); g.lineTo(rx - 3, ry + 14); g.stroke();
+    }
+
+    g.fillStyle = 'rgba(233,231,222,.92)';
+    g.font = '600 12px "Space Grotesk", sans-serif';
+    var m = model(state.rain, state.imp, state.drain, state.area);
+    g.fillText(fmt(Math.max(0, (sceneState.running ? level * 40 : m.depth * 100)), 0) + ' ' + t('unit.cm'), 12, 22);
+
+    g.fillStyle = 'rgba(233,231,222,.45)';
+    g.fillRect(w - 34, groundY + 6, 22, roadH * 0.5);
+    g.fillStyle = '#0a2229';
+    for (var gy = groundY + 10; gy < groundY + roadH * 0.5; gy += 7) g.fillRect(w - 31, gy, 16, 3);
+  }
+
+  function startHero() {
+    var c = $('heroArt');
+    if (!c) return;
+    var g = c.getContext('2d');
+    if (!g) return;
+    var W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2), buildings = [];
+    function size() {
+      W = c.clientWidth; H = c.clientHeight;
+      c.width = Math.max(1, Math.round(W * dpr)); c.height = Math.max(1, Math.round(H * dpr));
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      buildings = [];
+      var x = 0;
+      while (x < W + 60) {
+        var bw = 40 + Math.random() * 90;
+        var bh = H * (0.12 + Math.random() * 0.32);
+        buildings.push({ x: x, w: bw, h: bh, seed: Math.random() * 10 });
+        x += bw + 6 + Math.random() * 16;
+      }
+    }
+    size();
+    window.addEventListener('resize', size);
+    var t0 = performance.now();
+    function frame(now) {
+      var time = (now - t0) / 1000;
+      var sky = g.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#0b2730'); sky.addColorStop(0.55, '#123c48'); sky.addColorStop(1, '#0a2229');
+      g.fillStyle = sky; g.fillRect(0, 0, W, H);
+
+      var glow = g.createRadialGradient(W * 0.3, H * 0.2, 0, W * 0.3, H * 0.2, Math.max(W, H) * 0.6);
+      glow.addColorStop(0, 'rgba(184,224,74,.12)');
+      glow.addColorStop(1, 'rgba(10,34,41,0)');
+      g.fillStyle = glow; g.fillRect(0, 0, W, H);
+
+      for (var i = 0; i < buildings.length; i++) {
+        var b = buildings[i];
+        var baseY = H * 0.82;
+        g.fillStyle = 'rgba(8,28,34,.85)';
+        g.fillRect(b.x, baseY - b.h, b.w, b.h);
+        g.fillStyle = 'rgba(184,224,74,.13)';
+        for (var wy = baseY - b.h + 10; wy < baseY - 10; wy += 16) {
+          for (var wx = b.x + 7; wx < b.x + b.w - 8; wx += 14) {
+            if (((wx * 7 + wy * 3 + b.seed * 11) % 5) < 2) g.fillRect(wx, wy, 5, 7);
+          }
+        }
+      }
+
+      g.strokeStyle = 'rgba(184,224,74,.4)';
+      g.lineWidth = 1;
+      for (var r = 0; r < 120; r++) {
+        var rx = ((r * 53 + time * 180) % (W + 60)) - 30;
+        var ry = ((r * 89 + time * 900) % (H * 0.9));
+        g.beginPath(); g.moveTo(rx, ry); g.lineTo(rx - 4, ry + 18); g.stroke();
+      }
+
+      var wy0 = H * 0.82;
+      var water = g.createLinearGradient(0, wy0, 0, H);
+      water.addColorStop(0, 'rgba(120,190,205,.5)');
+      water.addColorStop(1, 'rgba(20,70,85,.9)');
+      g.fillStyle = water;
+      g.beginPath();
+      g.moveTo(0, wy0);
+      for (var x = 0; x <= W; x += 10) g.lineTo(x, wy0 + Math.sin(x * 0.02 + time * 1.6) * 4);
+      g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fill();
+
+      g.strokeStyle = 'rgba(220,245,250,.4)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      for (var x2 = 0; x2 <= W; x2 += 10) {
+        var y2 = wy0 + Math.sin(x2 * 0.02 + time * 1.6) * 4;
+        if (x2 === 0) g.moveTo(x2, y2); else g.lineTo(x2, y2);
+      }
+      g.stroke();
+
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function initIntro() {
+    var el = $('intro'), skip = $('skipIntro');
+    function hide() {
+      if (!el || el.classList.contains('gone')) return;
+      el.classList.add('gone');
+      document.body.classList.remove('locked');
+    }
+    skip.addEventListener('click', hide);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+    setTimeout(hide, 2500);
+  }
+
+  function loop() {
+    var target = sceneState.running ? sceneState.level : sceneState.target;
+    if (!sceneState.running) {
+      sceneState.level += (target - sceneState.level) * 0.06;
+      if (Math.abs(target - sceneState.level) < 0.001) sceneState.level = target;
+    }
+    drawScene();
+    requestAnimationFrame(loop);
+  }
+
+  function init() {
+    initIntro();
+    startHero();
+    buildCases();
+    $('rain').addEventListener('input', function () { state.rain = +this.value; render(); });
+    $('imp').addEventListener('input', function () { state.imp = +this.value; render(); });
+    $('drain').addEventListener('input', function () { state.drain = +this.value; render(); });
+    $('area').addEventListener('input', function () { state.area = +this.value; render(); });
+    $('runBtn').addEventListener('click', runStorm);
+    $('resetBtn').addEventListener('click', function () {
+      state.rain = 90; state.imp = 85; state.drain = 15; state.area = 2;
+      $('rain').value = 90; $('imp').value = 85; $('drain').value = 15; $('area').value = 2;
+      sceneState.level = 0; sceneState.target = 0;
+      render();
+    });
+    window.STUB('langBtn').addEventListener('click', function () {
+      state.lang = 'en';
+      applyLang();
+    });
+    applyLang();
+    loop();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+
+</script>
+</body>
+</html>
